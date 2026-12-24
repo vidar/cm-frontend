@@ -23,3 +23,6 @@ export const isDbRoute = (url: string) => DB_ROUTES.test(routedPath(new URL(url)
 
 /** True while the database is closed for maintenance; query() refuses to run then (defence in depth). */
 export const maintenance = (env: unknown) => (env as { MAINTENANCE?: string } | undefined)?.MAINTENANCE === '1';
+
+/** True while the whole site is closed (the var SITE_CLOSED = "1"): the Worker answers everything with the site-closed page. */
+export const siteClosed = (env: unknown) => (env as { SITE_CLOSED?: string } | undefined)?.SITE_CLOSED === '1';

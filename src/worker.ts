@@ -6,17 +6,20 @@
 // two days drops it). Set it to "0" to reopen the database.
 // When the database fails (an outage: Hyperdrive gives up after 15 s and Astro answers an empty 500), the
 // database routes answer 503 with Retry-After and a short page instead, which search engines retry.
+// With the var SITE_CLOSED = "1" the whole site is closed: every request, whatever its path or method, gets the
+// site-closed page (503) and nothing else runs. Static assets skip the Worker by default, so this also needs
+// `assets.run_worker_first: true` in wrangler.jsonc; to reopen, set SITE_CLOSED to "0" and remove that line.
 // Every Worker response gets the security headers below (static assets get them from public/_headers).
 import { handle } from '@astrojs/cloudflare/handler';
-import { isDbRoute, maintenance } from './lib/maintenance';
+import { isDbRoute, maintenance, siteClosed } from './lib/maintenance';
 
-const page = (text: string) => `<!doctype html>
+const page = (title: string, content: string) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>chessmoments · games database back soon</title>
+<title>chessmoments · ${title}</title>
 <style>
   :root { --bg: #faf8f4; --fg: #1f1a14; --muted: #6f6556; --accent: #b45309; --surface: #fff; --border: #e7e0d4; }
   @media (prefers-color-scheme: dark) { :root { --bg: #181512; --fg: #ece6dc; --muted: #a59a8a; --accent: #f59e0b; --surface: #211d19; --border: #3a332b; } }
@@ -36,15 +39,22 @@ const page = (text: string) => `<!doctype html>
 <main>
   <p class="logo"><a href="/"><span>c</span>hessmoments</a></p>
   <div class="board" aria-hidden="true"></div>
-  <h1>Games database back soon</h1>
-  <p>${text}</p>
-  <p>The <a href="/puzzle/">daily puzzle</a>, the <a href="/openings/">openings</a> and the <a href="/analysis/">analysis board</a> are working.</p>
+  ${content}
 </main>
 </body>
 </html>`;
 
-const MAINTENANCE_PAGE = page('The games, players and events pages are offline for maintenance.');
-const DOWN_PAGE = page('The games database is not answering right now. Please try again in a few minutes.');
+const databasePage = (text: string) =>
+  page(
+    'games database back soon',
+    `<h1>Games database back soon</h1>
+  <p>${text}</p>
+  <p>The <a href="/puzzle/">daily puzzle</a>, the <a href="/openings/">openings</a> and the <a href="/analysis/">analysis board</a> are working.</p>`,
+  );
+
+const CLOSED_PAGE = page('site closed', '<h1>Site closed</h1>\n  <p>chessmoments is currently closed.</p>');
+const MAINTENANCE_PAGE = databasePage('The games, players and events pages are offline for maintenance.');
+const DOWN_PAGE = databasePage('The games database is not answering right now. Please try again in a few minutes.');
 
 const unavailable = (request: Request, body: string, retryAfter: number) =>
   new Response(request.method === 'HEAD' ? null : body, {
@@ -77,6 +87,7 @@ export function withSecurityHeaders(response: Response): Response {
 
 export default {
   async fetch(request, env, ctx) {
+    if (siteClosed(env)) return withSecurityHeaders(unavailable(request, CLOSED_PAGE, 86400));
     const db = isDbRoute(request.url);
     if (db && maintenance(env)) return withSecurityHeaders(unavailable(request, MAINTENANCE_PAGE, 3600));
     const response = await handle(request, env, ctx);

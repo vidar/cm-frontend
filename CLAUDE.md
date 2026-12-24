@@ -84,7 +84,9 @@ Astro site for https://chessmoments.com, deployed to Cloudflare Workers via Work
   (`src/worker.ts`; static assets via `public/_headers`). Maintenance: `MAINTENANCE` "1" in `wrangler.jsonc` (both `vars`
   blocks; deploys overwrite dashboard vars) closes only the database routes with 503 (`src/worker.ts`,
   path decoded as Astro routes it, `src/lib/maintenance.ts`) and makes `query()` refuse to connect; the
-  rest of the site stays up. A 500 from a database route (the database failing) becomes a 503 with
+  rest of the site stays up. `SITE_CLOSED` "1" (both `vars` blocks) closes everything, static files, robots.txt,
+  `/health/db` and `/admin/` included, with a site-closed page (503); it needs `assets.run_worker_first: true`, so to
+  reopen set it to "0" and remove `run_worker_first`. A 500 from a database route (the database failing) becomes a 503 with
   `Retry-After: 120` in `src/worker.ts`, so search engines retry instead of dropping URLs. `/health/db` (one
   `SELECT now()`, 200 or 503, never cached, robots Disallow; in maintenance a 503 saying so, without a query) is
   what the server's health check (`ops/postgres/check.sh`) fetches; it also watches the off-site backup copy, the

@@ -9,6 +9,7 @@ vi.mock('@astrojs/cloudflare/handler', () => ({
     next.immutable ? Response.redirect('https://chessmoments.com/x/', 301) : new Response(next.body, { status: next.status, headers: next.headers }),
   ),
 }));
+const { handle } = await import('@astrojs/cloudflare/handler');
 const { default: worker } = await import('../src/worker');
 
 const call = (path: string, env: Record<string, string> = {}, method = 'GET') =>
@@ -59,6 +60,21 @@ describe('worker', () => {
     expect(db.headers.get('Retry-After')).toBe('3600');
     expect(await db.text()).toContain('offline for maintenance');
     expect((await call('/puzzle/', env)).status).toBe(200);
+  });
+
+  it('closes every path and method when the site is closed, without running the app', async () => {
+    const env = { SITE_CLOSED: '1' };
+    vi.mocked(handle).mockClear();
+    for (const [path, method] of [['/', 'GET'], ['/games/', 'GET'], ['/robots.txt', 'GET'], ['/_astro/x.css', 'GET'], ['/health/db', 'GET'], ['/upload/', 'POST']]) {
+      const r = await call(path, env, method);
+      expect(r.status).toBe(503);
+      expect(r.headers.get('Cache-Control')).toBe('no-store');
+      expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(await r.text()).toContain('<h1>Site closed</h1>');
+    }
+    expect(await (await call('/', env, 'HEAD')).text()).toBe('');
+    expect(handle).not.toHaveBeenCalled();
+    expect((await call('/', { SITE_CLOSED: '0' })).status).toBe(200);
   });
 
   it('adds the security headers to every response, keeping a page\'s own Referrer-Policy', async () => {
