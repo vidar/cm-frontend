@@ -16,7 +16,7 @@ import {
   winners,
   type EventGame,
 } from '../src/lib/event';
-import { canonicalSearch, eventPageParams, eventsListParams, eventsListUrl, pageParam, roundParam } from '../src/lib/event-view';
+import { canonicalSearch, eventCacheControl, eventFinished, eventPageParams, eventsListParams, eventsListUrl, pageParam, roundParam } from '../src/lib/event-view';
 import { KEY_PARAMS } from '../src/lib/cache-key';
 
 // ---- fixtures ---------------------------------------------------------------------------------
@@ -1054,6 +1054,66 @@ describe('ongoing (uploaded) tournaments', () => {
   });
 });
 
+describe('eventFinished', () => {
+  const now = new Date('2024-01-23T12:00:00Z');
+  it('calls an event over three weeks after its last game', () => {
+    expect(eventFinished({ end_date: '2024-01-01', start_date: '2023-12-20' }, now)).toBe(true);
+    expect(eventFinished({ end_date: '2024-01-03', start_date: '2023-12-20' }, now)).toBe(false);
+    expect(eventFinished({ end_date: null, start_date: '2023-12-20' }, now)).toBe(true);
+    expect(eventFinished({ end_date: null, start_date: null }, now)).toBe(false);
+  });
+  it('goes by the TWIC issue when the date is missing or only a year', () => {
+    // #1521 came out on 2024-01-01, #1522 a week later.
+    for (const date of [null, '2024']) {
+      expect(eventFinished({ end_date: date, start_date: date, twic: 1521 }, now)).toBe(true);
+      expect(eventFinished({ end_date: date, start_date: date, twic: 1522 }, now)).toBe(false);
+    }
+    expect(eventFinished({ end_date: '2024-01-03', start_date: '2024-01-03', twic: 1500 }, now)).toBe(false);
+  });
+  it('sets how long the edge keeps the page', () => {
+    expect(eventCacheControl({ end_date: '2024-01-01', start_date: null }, now)).toContain('s-maxage=2592000');
+    expect(eventCacheControl({ end_date: '2024-01-20', start_date: null }, now)).toContain('s-maxage=86400');
+  });
+});
+
+describe('matches and knockouts that may still get games', () => {
+  it('a running match has a leader, not a winner', () => {
+    const a = analyseEvent(match(), null, { ongoing: true });
+    expect(a.knockout![0].matches[0]).toMatchObject({ aPts: 3, bPts: 1, winner: null, open: true });
+    expect(winners(a)).toEqual([]);
+    expect(roundStory(a, 4).at(-1)).toBe('Alice leads 3–1.');
+  });
+  it('a running final has a leader; the rounds before it keep their winners', () => {
+    const a = analyseEvent(knockout(), 'k.o', { ongoing: true });
+    expect(a.knockout![0].matches.map((m) => m.winner)).toEqual([1, 4]);
+    expect(a.knockout![1].matches[0]).toMatchObject({ winner: null, open: true });
+    expect(winners(a)).toEqual([]);
+    expect(roundStory(a, 2)).toEqual(['Alice leads Dave 1½–½ in the final so far.']);
+  });
+  it('a third drawn game is not an armageddon game while more may come', () => {
+    const a = analyseEvent([...knockout(['1-0', '1-0']), game(7, 1, 4, '1/2-1/2', '2.1.3')], 'k.o', { ongoing: true });
+    expect(a.knockout![1].matches[0].winner).toBeNull();
+    expect(roundStory(a, 2)).toEqual(['Alice and Dave are level 1½–1½ in the games in the database.']);
+  });
+  it('nobody is knocked out of the last round yet', () => {
+    const semis = withElos(knockout().filter((g) => g.round!.startsWith('1.')), RR_ELO);
+    expect(roundStory(analyseEvent(semis, 'k.o', { ongoing: true }), 1)).toEqual(['2 matches.']);
+    expect(roundStory(analyseEvent(semis, 'k.o'), 1)).toEqual(['2 matches.', 'Upsets: Dave knocked out Carol.']);
+  });
+  it('a game without a result: whoever plays the next round went through', () => {
+    // Alice leads the semi-final 1–0 with a game open, but Bob plays the final.
+    const games = [game(1, 1, 2, '1-0', '1.1.1'), game(2, 2, 1, '*', '1.1.2'), game(3, 3, 4, '1-0', '1.2.1'), game(4, 4, 3, '0-1', '1.2.2'), game(5, 2, 3, '1-0', '2.1.1')];
+    expect(analyseEvent(games, 'k.o', { ongoing: true }).knockout![0].matches[0].winner).toBe(2);
+  });
+  it('once the event is over, an uploaded match or final has its winner; standings are still never final', () => {
+    const opts = { ongoing: true, over: true };
+    expect(winners(analyseEvent(match(), null, opts))).toEqual(['Alice']);
+    expect(roundStory(analyseEvent(knockout(), 'k.o', opts), 2)).toEqual(['Alice beat Dave 1½–½ in the final.']);
+    expect(analyseEvent(doubleRoundRobin(), null, opts).ongoing).toBe(true);
+    expect(winners(analyseEvent(teamEvent(), null, opts))).toEqual([]);
+  });
+});
+
 describe('team knockouts', () => {
   // Semi-finals in round 1 (boards '1.1'..'1.4' numbered across both matches), final in round 2.
   const cup = (final: [string, string]) => [
@@ -1081,6 +1141,17 @@ describe('team knockouts', () => {
     expect(winners(a)).toEqual([]);
     expect(roundStory(a, 2)).toEqual(['Alpha and Charlie drew 1–1 in the final; the tiebreak that decided it is not in the database.']);
   });
+  it('while the event runs, a final of single matches is decided by its boards, a level one is open', () => {
+    const won = analyseEvent(cup(['1-0', '1/2-1/2']), 'team-k.o.', { ongoing: true });
+    expect(winners(won)).toEqual(['Alpha']);
+    const level = analyseEvent(cup(['1-0', '1-0']), 'team-k.o.', { ongoing: true });
+    expect(winners(level)).toEqual([]);
+    expect(level.teams!.knockout![1].matches[0]).toMatchObject({ main: [1, 1], winner: null, how: null, open: true });
+    expect(roundStory(level, 2)).toEqual(['Alpha and Charlie are 1–1 in the final in the games in the database.']);
+    // The first round alone doesn't show whether matches have more legs.
+    const first = analyseEvent(cup(['1-0', '1-0']).slice(0, 4), 'team-k.o.', { ongoing: true });
+    expect(first.teams!.knockout![0].matches.map((k) => k.winner)).toEqual([null, null]);
+  });
   it('mini-matches: the usual number of legs is the main score, later legs the tiebreak', () => {
     // Every match is two legs of two boards ('r.1', 'r.2'); the final adds a tiebreak leg 'r.3'.
     const leg = (id: number, r: number, l: number, w: string, b: string, res: [string, string]) => [
@@ -1102,6 +1173,10 @@ describe('team knockouts', () => {
     expect(final.matches[0]).toMatchObject({ main: [2, 2], tiebreak: [1.5, 0.5], winner: 'Alpha', how: 'tiebreak' });
     expect(winners(a)).toEqual(['Alpha']);
     expect(roundStory(a, 2)).toEqual(['Alpha beat Charlie on tiebreak in the final after 2–2 (tiebreak 1½–½).']);
+    // After the first leg of the final (2–0) the event is still running: nobody has won.
+    const leg1 = analyseEvent(games.slice(0, 10).map((g) => (g.id === 10 ? { ...g, result: '0-1' } : g)), 'team-k.o.', { ongoing: true });
+    expect(leg1.teams!.knockout![1].matches[0]).toMatchObject({ main: [2, 0], winner: null, open: true });
+    expect(winners(leg1)).toEqual([]);
   });
   it('a pairing that meets again after a level match is its tiebreak, not a new round', () => {
     // Semi-finals, then the final and a third-place match (drawn), then the third-place replay.

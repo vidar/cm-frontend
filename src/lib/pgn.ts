@@ -33,6 +33,18 @@ const RESULTS = new Set(['1-0', '0-1', '1/2-1/2', '*']);
 /** Longest game accepted, in half-moves (the longest real games have about 540; each costs CPU to replay). */
 export const MAX_PLIES = 1000;
 
+/** A result as PGN writes it; also "½-½", "1/2" and en dashes, as some programs and people write them. Null: not a result. */
+export const pgnResult = (s: string) => {
+  const r = s.replace(/[–—]/g, '-').replace(/½/g, '1/2');
+  return r === '1/2' ? '1/2-1/2' : RESULTS.has(r) ? (r as ParsedGame['result']) : null;
+};
+
+/** Movetext tokens that aren't moves: dots left from a move number ("1. ... e5", "1… e5") and "e.p.". */
+export const isFiller = (t: string) => /^[.…]+$/.test(t) || /^e\.p\.$/i.test(t);
+
+/** Start of a tag line. Comments may wrap onto a line that starts with "[" too, such as "[%clk 1:29:50]}". */
+const TAG_LINE = /^\[\w+\s+"/;
+
 /** Splits PGN text into the text of each game (a game starts at a tag line after movetext). */
 export function splitPgn(text: string): string[] {
   const games: string[] = [];
@@ -40,7 +52,7 @@ export function splitPgn(text: string): string[] {
   let seenMoves = false;
   for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
     const line = raw.trim();
-    if (line.startsWith('[') && seenMoves) {
+    if (seenMoves && TAG_LINE.test(line)) {
       games.push(cur.join('\n'));
       cur = [];
       seenMoves = false;
@@ -84,10 +96,10 @@ function tokens(movetext: string): string[] {
   let s = movetext.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
   // Variations can nest: strip innermost first.
   for (let i = 0; i < 20 && /\([^()]*\)/.test(s); i++) s = s.replace(/\([^()]*\)/g, ' ');
-  s = s.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ');
+  s = s.replace(/\$\d+/g, ' ').replace(/\d+[.…]+/g, ' ');
   return s
     .split(/\s+/)
-    .filter((t) => t && !RESULTS.has(t))
+    .filter((t) => t && !pgnResult(t) && !isFiller(t))
     .map((t) => t.replace(/[!?]+$/, '').replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O'));
 }
 
@@ -120,9 +132,8 @@ export function parseGame(text: string, cost?: { plies: number }): ParsedGame | 
       return `illegal or unreadable move "${t}" after ${sans.length} half-moves`;
     }
   }
-  const tagResult = (tags.Result ?? '').trim();
   const term = body.join(' ').trim().split(/\s+/).at(-1) ?? '';
-  const result = (RESULTS.has(tagResult) ? tagResult : RESULTS.has(term) ? term : '*') as ParsedGame['result'];
+  const result = pgnResult((tags.Result ?? '').trim()) ?? pgnResult(term) ?? '*';
   return {
     white,
     black,

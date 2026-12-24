@@ -1,5 +1,6 @@
 // Small display helpers shared by the event components.
 import { pts } from './event';
+import { twicIssueDate, type EventRow } from './games';
 
 /** Result chip for a score from the row player's point of view. */
 export function chip(score: number) {
@@ -22,11 +23,22 @@ export function dateRange(a: string | null, b: string | null) {
 
 export const resultText = (r: string) => (r === '1/2-1/2' ? '½–½' : r.replace('-', '–'));
 
-/** Edge cache lifetime for a TWIC event page: a month once the event is three weeks past, a day while it may still get games. */
-export function eventCacheControl(event: { end_date: string | null; start_date: string | null }, now = new Date()) {
-  const end = event.end_date ?? event.start_date;
-  const finished = !!end && Date.parse(end) < now.getTime() - 21 * 86_400_000;
-  return finished ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=3600, s-maxage=86400';
+type EventDates = Pick<EventRow, 'end_date' | 'start_date'> & { twic?: number | null };
+
+/**
+ * Is the event over, so that its last round in the database is its last round? Nothing in the data says so:
+ * TWIC often brings an event in two or more issues, and uploads come round by round. It counts as over three
+ * weeks after its last game (without a full date, after the TWIC issue that first brought it).
+ */
+export function eventFinished(event: EventDates, now = new Date()) {
+  const date = event.end_date ?? event.start_date;
+  const end = date?.length === 10 || !event.twic ? date : twicIssueDate(event.twic);
+  return !!end && Date.parse(end) < now.getTime() - 21 * 86_400_000;
+}
+
+/** Edge cache lifetime for a TWIC event page: a month once the event is over, a day while it may still get games. */
+export function eventCacheControl(event: EventDates, now = new Date()) {
+  return eventFinished(event, now) ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=3600, s-maxage=86400';
 }
 
 // ---- URL parameters --------------------------------------------------------------------------

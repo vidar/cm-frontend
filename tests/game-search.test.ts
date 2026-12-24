@@ -53,6 +53,14 @@ describe('ecoRange', () => {
   });
 });
 
+describe('parseSearch', () => {
+  it('reads the results and orders there are, and ignores any other word, names of Object.prototype too', () => {
+    expect(parseSearch(sp('result=1-0&sort=rating'))).toMatchObject({ result: '1-0', sort: 'rating' });
+    for (const v of ['nonsense', 'toString', 'constructor', '__proto__', 'hasOwnProperty'])
+      expect(parseSearch(sp(`result=${v}&sort=${v}`))).toMatchObject({ result: '', sort: 'newest' });
+  });
+});
+
 describe('parseSearch / searchUrl with player pins', () => {
   it('keeps a pin only with its name, and only when it looks like a slug', () => {
     expect(parseSearch(sp('white=Kaan+Akbas&wp=kaan-akbas-2'))).toMatchObject({ white: 'Kaan Akbas', whitePin: 'kaan-akbas-2', blackPin: '' });

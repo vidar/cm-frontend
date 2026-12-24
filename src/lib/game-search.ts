@@ -54,7 +54,7 @@ export function parseSearch(q: URLSearchParams): SearchParams {
     whitePin: white ? slug(q.get('wp')) : '',
     blackPin: black ? slug(q.get('bp')) : '',
     anyColour: q.get('any') === '1',
-    result: result in RESULTS ? result : '',
+    result: Object.hasOwn(RESULTS, result) ? result : '',
     event: s('event'),
     opening: s('opening'),
     from: date(q.get('from')),
@@ -62,7 +62,7 @@ export function parseSearch(q: URLSearchParams): SearchParams {
     minRating: int(q.get('rating'), 1000, 3000),
     minMoves: int(q.get('minmoves'), 1, 500),
     maxMoves: int(q.get('maxmoves'), 1, 500),
-    sort: sort in SORTS ? sort : 'newest',
+    sort: Object.hasOwn(SORTS, sort) ? sort : 'newest',
     page: int(q.get('page'), 1, 200) ?? 1,
   };
 }

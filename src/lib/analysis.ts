@@ -18,6 +18,13 @@ const STALE_MINUTES = 5;
  * with an error: a bad token, a tunnel fault, a hung engine) is marked failed, so it can be retried.
  */
 const JOB_MINUTES = 30;
+/** Longest wait for an answer of the engine: its calls only queue or report, so a slower one is a fault. */
+const ENGINE_TIMEOUT_MS = 10_000;
+/**
+ * In `error` of a queued or running row: the engine lost its job once and it was posted again. Losing that one too
+ * fails the analysis, so a game that brings the engine down isn't posted for as long as someone watches.
+ */
+const RESUBMITTED = 'resubmitted';
 
 interface Env {
   ENGINE_URL?: string;
@@ -72,6 +79,7 @@ export type AnalysisState =
 async function engine<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
   const res = await fetch(new URL(path, cfg().ENGINE_URL), {
     ...init,
+    signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS),
     headers: { Authorization: `Bearer ${cfg().STOCKFISH_TOKEN}`, 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
   return { status: res.status, body: (await res.json().catch(() => ({}))) as T };
@@ -139,9 +147,20 @@ export async function getAnalysis(gameId: number): Promise<AnalysisState> {
   // A network failure counts as an unexpected answer (status 0) below.
   const job = await engine<Job>(`/jobs/${encodeURIComponent(row.job_id)}`).catch(() => ({ status: 0, body: {} as Job }));
   if (job.status === 404 || job.body.error?.code === 'restarted') {
-    // The job expired or the engine restarted: post it again (finished positions come from its cache).
+    // The job expired or the engine restarted: post it again (finished positions come from its cache), once.
+    if (row.error === RESUBMITTED) {
+      const err = 'the engine lost the job';
+      await aquery(`UPDATE game_analysis SET status = 'failed', error = $3, updated_at = now() WHERE game_id = $1 AND job_id = $2`, [gameId, row.job_id, err]);
+      return { status: 'failed', error: err };
+    }
+    // Claim the row first, by its old job, so concurrent polls post one job (the others see it queued).
+    const claimed = await aquery<{ game_id: number }>(
+      `UPDATE game_analysis SET status = 'queued', job_id = NULL, error = $3, updated_at = now() WHERE game_id = $1 AND job_id = $2 RETURNING game_id`,
+      [gameId, row.job_id, RESUBMITTED],
+    );
+    if (!claimed.length) return { status: 'queued', done: 0, total: 0 };
     const again = await trySubmit(gameId);
-    if ('jobId' in again) await touch(gameId, `status = 'queued', job_id = $2`, [again.jobId]);
+    if ('jobId' in again) await touch(gameId, `job_id = $2`, [again.jobId]);
     else await touch(gameId, `status = 'failed', error = $2`, [again.error]);
     return 'jobId' in again ? { status: 'queued', done: 0, total: 0 } : { status: 'failed', error: again.error };
   }
@@ -216,7 +235,7 @@ export async function queueAnalysis(gameId: number, requester: string | null = n
 /** Engine busy? (Refuse new work when its queue is long.) */
 export async function engineBusy(maxJobs = 25) {
   try {
-    const r = await fetch(new URL('/healthz', cfg().ENGINE_URL));
+    const r = await fetch(new URL('/healthz', cfg().ENGINE_URL), { signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS) });
     const h = (await r.json()) as { jobs_queued?: number };
     return (h.jobs_queued ?? 0) >= maxJobs;
   } catch {

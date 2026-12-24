@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import { Board, scrollWithin } from './board';
+import { plyParam } from '../lib/chess/notation';
 
 export interface Replay {
   sans: string[];
@@ -40,8 +41,7 @@ const moveName = (sans: string[], ply: number) => `${Math.ceil(ply / 2)}${ply % 
 /** Replays a game: board, move list, buttons and arrow keys. */
 export function mountGameViewer(root: HTMLElement) {
   const { sans, fens, ucis } = replayGame(root);
-  let ply = Number(new URLSearchParams(location.search).get('ply') ?? sans.length);
-  if (!(ply >= 0 && ply <= sans.length)) ply = sans.length;
+  let ply = plyParam(new URLSearchParams(location.search).get('ply'), sans.length);
 
   const board = new Board(root.querySelector<HTMLElement>('[data-board]')!, { orientation: root.dataset.flip === '1' ? 'b' : 'w' });
   const moveEls = [...root.querySelectorAll<HTMLElement>('[data-ply]')];

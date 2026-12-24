@@ -95,13 +95,18 @@ else if (teamKo) {
   podium = top.map((l) => ({ who: l.team, href: `#team-${encodeURIComponent(l.team)}`, detail: `${l.mp} match points · ${pts(l.gp)} game points` }));
 } else if (a.knockout?.length) {
   // Only a real final (or the match itself) names a winner: a last round of several matches is not one.
+  // While it may still get games, only who is ahead.
   const f = finalMatch(a);
-  if (f?.winner) {
-    const [w, l] = f.winner === f.a.id ? [f.a, f.b] : [f.b, f.a];
-    const [ws, ls] = f.winner === f.a.id ? [f.aPts, f.bPts] : [f.bPts, f.aPts];
+  const ahead = f && (f.winner ?? (f.open && f.aPts !== f.bPts ? (f.aPts > f.bPts ? f.a.id : f.b.id) : null));
+  if (f && ahead) {
+    const [w, l] = ahead === f.a.id ? [f.a, f.b] : [f.b, f.a];
+    const [ws, ls] = ahead === f.a.id ? [f.aPts, f.bPts] : [f.bPts, f.aPts];
+    const stage = a.format === 'match' ? 'match' : 'final';
+    const score = matchScore(ws, ls);
+    if (f.open) places = ['Leading', 'Opponent'];
     podium = [
-      { who: w.name, href: `/players/${w.slug}/`, detail: `${a.format === 'match' ? 'won the match' : 'won the final'} ${ws === ls ? `on tiebreak (${matchScore(ws, ls)})` : matchScore(ws, ls)}` },
-      { who: l.name, href: `/players/${l.slug}/`, detail: a.format === 'match' ? 'runner-up' : 'finalist' },
+      { who: w.name, href: `/players/${w.slug}/`, detail: f.open ? `${score} in the ${stage} so far` : `won the ${stage} ${ws === ls ? `on tiebreak (${score})` : score}` },
+      { who: l.name, href: `/players/${l.slug}/`, detail: f.open ? '' : stage === 'match' ? 'runner-up' : 'finalist' },
     ];
   }
 }

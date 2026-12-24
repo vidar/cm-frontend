@@ -12,15 +12,17 @@ const { round, base } = Astro.props;
 const how = (k: TeamKoRound['matches'][number]) =>
   k.replay
     ? 'tiebreak of the earlier match'
-    : k.how === 'tiebreak'
-      ? `tiebreak ${matchScore(k.tiebreak![0], k.tiebreak![1])}`
-      : k.how === 'later'
-        ? 'went through (tiebreak not in the database)'
-        : !k.winner && k.main[0] === k.main[1] && k.match.decided
-          ? `level${k.tiebreak ? ` (tiebreak ${matchScore(k.tiebreak[0], k.tiebreak[1])})` : ''}: tiebreak not in the database`
-          : !k.winner
-            ? 'boards missing from the database'
-            : '';
+    : k.open
+      ? k.tiebreak ? `tiebreak ${matchScore(k.tiebreak[0], k.tiebreak[1])} so far` : ''
+      : k.how === 'tiebreak'
+        ? `tiebreak ${matchScore(k.tiebreak![0], k.tiebreak![1])}`
+        : k.how === 'later'
+          ? 'went through (tiebreak not in the database)'
+          : !k.winner && k.main[0] === k.main[1] && k.match.decided
+            ? `level${k.tiebreak ? ` (tiebreak ${matchScore(k.tiebreak[0], k.tiebreak[1])})` : ''}: tiebreak not in the database`
+            : !k.winner
+              ? 'boards missing from the database'
+              : '';
 ---
 
 <div class="ev-scroll">

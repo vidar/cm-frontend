@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Evals } from '../src/lib/analysis';
 import { buildPrompt, plyOf } from '../src/lib/annotate';
-import { contextFromAnalysis, eventFinished, safeName } from '../src/lib/annotate-context';
+import { contextFromAnalysis, safeName } from '../src/lib/annotate-context';
 import { analyseEvent, type EventGame } from '../src/lib/event';
 import type { FullGame } from '../src/lib/games';
 
@@ -716,16 +716,6 @@ describe('contextFromAnalysis', () => {
       );
       // An earlier game was followed by others whatever happens next.
       expect(contextFromAnalysis(games[1], analyseEvent(games, null), false)!.split('\n').at(-1)).toBe('The match went on after this game (for the postamble).');
-    });
-  });
-
-  describe('eventFinished', () => {
-    it('calls an event finished three weeks after its end (as eventCacheControl)', () => {
-      const now = new Date('2024-01-23T12:00:00Z');
-      expect(eventFinished({ end_date: '2024-01-01', start_date: '2023-12-20' }, now)).toBe(true);
-      expect(eventFinished({ end_date: '2024-01-03', start_date: '2023-12-20' }, now)).toBe(false);
-      expect(eventFinished({ end_date: null, start_date: '2023-12-20' }, now)).toBe(true);
-      expect(eventFinished({ end_date: null, start_date: null }, now)).toBe(false);
     });
   });
 

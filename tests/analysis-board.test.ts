@@ -17,6 +17,10 @@ describe('positionError', () => {
 });
 
 describe('importPgn', () => {
+  it('reads "1. ... e5", "e.p." and ½-½, and comments that wrap onto a line starting with "["', () => {
+    const { tree } = importPgn('1. e4 {[%eval 0.2]\n[%clk 1:29:50]} 1. ... a6 2. e5 d5 3. exd6 e.p. ½-½');
+    expect(tree.path(tree.end(tree.root)).map((n) => n.san)).toEqual(['e4', 'a6', 'e5', 'd5', 'exd6']);
+  });
   it('keeps variations, nested ones too', () => {
     const { tree, notes } = importPgn('1. e4 (1. d4 d5 (1... Nf6 2. c4) 2. c4) e5 2. Nf3 *');
     expect(notes).toEqual([]);

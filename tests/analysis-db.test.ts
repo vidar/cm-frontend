@@ -9,8 +9,10 @@
 // afterAll. Those ids are below UPLOAD_ID_BASE (and far above any TWIC id), so the upload tests, which check and drop
 // rows of uploaded ids without a game, never see them.
 import { env } from 'cloudflare:workers';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT_DAILY_LIMIT as ENGINE_CLIENT_LIMIT, DAILY_LIMIT as ENGINE_DAILY_LIMIT, getAnalysis, queueAnalysis, requesterId } from '../src/lib/analysis';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CLIENT_DAILY_LIMIT as ENGINE_CLIENT_LIMIT, DAILY_LIMIT as ENGINE_DAILY_LIMIT, engineBusy, getAnalysis, queueAnalysis, requesterId } from '../src/lib/analysis';
 import { CLIENT_DAILY_LIMIT as AI_CLIENT_LIMIT, createAnnotation, DAILY_LIMIT as AI_DAILY_LIMIT, getAnnotation, UNAVAILABLE } from '../src/lib/annotate';
 import { getGamePage, query } from '../src/lib/games';
 import { UPLOAD_ID_BASE } from '../src/lib/uploads';
@@ -148,6 +150,61 @@ describe.skipIf(!(await writableDbAvailable()))('engine analysis and AI notes ag
       expect(await analysisRow(ids[4])).toMatchObject({ status: 'failed', error: 'the engine is not answering' });
       // Failed rows are claimed again by the next click.
       expect(await queueAnalysis(ids[4])).toEqual({ status: 'failed', error: 'engine unreachable' });
+    });
+
+    it('posts a job the engine lost again once, also for several visitors at a time, then gives up', async () => {
+      // An engine that takes every job and knows none of them afterwards (restarted, or brought down by this game).
+      let posts = 0;
+      const lost = createServer((req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.method === 'POST') res.writeHead(202).end(JSON.stringify({ job_id: `again_${++posts}` }));
+        else res.writeHead(404).end('{}');
+      });
+      await new Promise<void>((ok) => lost.listen(0, '127.0.0.1', ok));
+      vars.ENGINE_URL = `http://127.0.0.1:${(lost.address() as AddressInfo).port}`;
+      try {
+        await query('DELETE FROM game_analysis WHERE game_id = $1', [ids[4]]);
+        await query(`INSERT INTO game_analysis (game_id, status, job_id) VALUES ($1, 'running', 'j_1')`, [ids[4]]);
+        // Five polls that all saw the old job: one posts it again, the others see it queued (or, reading later, see
+        // the second job lost as well).
+        const states = await Promise.all(Array.from({ length: 5 }, () => getAnalysis(ids[4])));
+        expect(posts).toBe(1);
+        expect(states.filter((s) => s.status === 'queued').length).toBeGreaterThan(0);
+        expect(await getAnalysis(ids[4])).toEqual({ status: 'failed', error: 'the engine lost the job' });
+        expect(await analysisRow(ids[4])).toMatchObject({ status: 'failed', error: 'the engine lost the job' });
+        expect(posts).toBe(1);
+        // The next click starts afresh, with its own second chance.
+        expect(await queueAnalysis(ids[4])).toMatchObject({ status: 'queued' });
+        expect(await analysisRow(ids[4])).toMatchObject({ job_id: 'again_2', error: null });
+        expect(await getAnalysis(ids[4])).toMatchObject({ status: 'queued' });
+        expect(posts).toBe(3);
+      } finally {
+        vars.ENGINE_URL = 'http://127.0.0.1:9';
+        await new Promise((ok) => lost.close(ok));
+      }
+    });
+
+    it('does not wait for an engine that takes the call and never answers', async () => {
+      const silent = createServer(() => {});
+      await new Promise<void>((ok) => silent.listen(0, '127.0.0.1', ok));
+      vars.ENGINE_URL = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const c = new AbortController();
+        setTimeout(() => c.abort(), 50);
+        return c.signal;
+      });
+      try {
+        await query('DELETE FROM game_analysis WHERE game_id = $1', [ids[4]]);
+        await query(`INSERT INTO game_analysis (game_id, status, job_id) VALUES ($1, 'running', 'j_1')`, [ids[4]]);
+        expect(await getAnalysis(ids[4])).toEqual({ status: 'running', done: 0, total: 0 });
+        expect(await engineBusy()).toBe(true);
+        expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+      } finally {
+        timeout.mockRestore();
+        vars.ENGINE_URL = 'http://127.0.0.1:9';
+        silent.closeAllConnections();
+        await new Promise((ok) => silent.close(ok));
+      }
     });
   });
 

@@ -59,7 +59,10 @@ Astro site for https://chessmoments.com, deployed to Cloudflare Workers via Work
   `ORDER BY date DESC` needs `NULLS LAST` to match the indexes (`scripts/twic/indexes.pg.sql`, also applied by
   `install.sh`). Game search (`src/lib/game-search.ts`) runs in one transaction under a 3 s `SET LOCAL
   statement_timeout` ("too broad" beyond); `/events/` takes `q` (every word), `year` and `page`. Team tiebreaks:
-  Olympiads MP, Olympiad SB, GP; others MP, GP, SB. Database pages are listed in
+  Olympiads MP, Olympiad SB, GP; others MP, GP, SB. Nothing in the data says that an event is over: `eventFinished()`
+  (`src/lib/event-view.ts`, three weeks after its last game) decides, and until then event and round pages say
+  "Leading"/"after round n", never "Winner"/"Final" (`analyseEvent()`'s `ongoing`; uploaded standings are never final,
+  uploaded matches and finals are once `over`). Database pages are listed in
   `/sitemaps/index.xml` (on-demand), not in `@astrojs/sitemap`; every URL there carries `<lastmod>`
   (games: the publication Monday of their TWIC issue, `twicIssueDate()`).
   **Database budget:** the database shares a 4-vCPU box with the engine, so a page makes ONE
@@ -102,7 +105,8 @@ Astro site for https://chessmoments.com, deployed to Cloudflare Workers via Work
   (status reads include `now()` so Hyperdrive doesn't cache them). Endpoint
   `/games/analysis/<id>.json` (GET state, POST queue; same-site, rate-limited by `ANALYSIS_LIMITER`,
   refused while the engine queue is long, at most 30 games a day per client: column `requester`, a salted hash; jobs
-  time out after 30 minutes); UI in `src/scripts/game-analysis.ts`. The panel stays hidden
+  time out after 30 minutes, calls to the engine after 10 s, and a job the engine lost is posted again once, by
+  one poll); UI in `src/scripts/game-analysis.ts`. The panel stays hidden
   until `ENGINE_URL` and the secret are configured. Depth 18; move marks come from `src/lib/chess/classify.ts`
   (shared by the page and the AI prompt).
 - **AI notes (on demand):** once a game is analysed, "Write notes with AI" has Claude (`MODEL` in

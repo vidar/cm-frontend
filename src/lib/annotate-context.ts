@@ -4,7 +4,9 @@
 // on-demand routes.
 import { FORMAT_LABEL, parseRound, pts, whiteScore, type EventAnalysis, type EventGame, type Line, type TeamLine } from './event';
 import { loadEvent } from './event-page';
-import type { EventRow, FullGame } from './games';
+import { eventFinished } from './event-view';
+import type { FullGame } from './games';
+import { isUploaded } from './uploads';
 
 const TOP = 8;
 
@@ -84,22 +86,13 @@ function scoreBefore(a: EventAnalysis, id: number, n: number) {
   return { points, games };
 }
 
-/**
- * Is the event over, so that its last round in the database is its last round? The test of
- * eventCacheControl() (src/lib/event-view.ts): it ended more than three weeks ago. TWIC often brings an
- * event in two issues, and uploads come round by round, so a running event may have more rounds to come.
- */
-export function eventFinished(event: Pick<EventRow, 'end_date' | 'start_date'>, now = new Date()) {
-  const end = event.end_date ?? event.start_date;
-  return !!end && Date.parse(end) < now.getTime() - 21 * 86_400_000;
-}
-
 /** The tournament context as prompt text, or null when there's none worth giving (no rounds, too few games). */
 export async function tournamentContext(game: FullGame): Promise<string | null> {
   if (!parseRound(game.round).n) return null;
   const data = await loadEvent(game.event_slug);
-  // Uploaded tournaments are never called finished (the organiser may add rounds), like their standings.
-  return data ? contextFromAnalysis(game, data.a, !data.a.ongoing && eventFinished(data.event)) : null;
+  // Uploaded tournaments are never called finished (the organiser may add rounds), like their standings:
+  // the notes are stored for good, so they must not call a round the last one.
+  return data ? contextFromAnalysis(game, data.a, !isUploaded(data.event.id) && eventFinished(data.event)) : null;
 }
 
 /**

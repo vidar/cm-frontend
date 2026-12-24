@@ -13,6 +13,8 @@ export const prerender = false;
 
 const CHUNK = 50_000;
 const EVENT_CHUNK = 2_500;
+/** Highest id the database can hold (int4): a file beyond it doesn't exist, and asking would be an SQL error. */
+const MAX_ID = 2_147_483_647;
 const SITE = 'https://chessmoments.com';
 // A week at the edge: the database changes once a week (TWIC) and the cache is purged by tag after imports.
 const xml = (body: string) =>
@@ -57,9 +59,10 @@ export const GET: APIRoute = async ({ params }) => {
     ]);
     return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${files.map((f) => `<sitemap><loc>${SITE}/sitemaps/${f}</loc></sitemap>`).join('')}</sitemapindex>`);
   }
-  const m = /^(players|games|events)-(\d{1,6})$/.exec(name);
+  const m = /^(players|games|events)-([1-9]\d{0,5})$/.exec(name);
   if (!m) return notFound();
   const n = Number(m[2]);
+  if (n * (m[1] === 'events' ? EVENT_CHUNK : CHUNK) > MAX_ID) return notFound();
   if (m[1] === 'events') {
     // Round pages exist only for the rounds that have games (events.rounds is the highest round number
     // seen; some events skip numbers): the round numbers as parseRound() reads them (src/lib/event.ts),

@@ -21,3 +21,12 @@ export function formatEval(e: { cp: number | null; mate: number | null }): strin
   const v = (e.cp ?? 0) / 100;
   return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
 }
+
+/** The half-move a `?ply=` parameter asks for: a whole number from 0 to `last`; anything else is the last position. */
+export const plyParam = (s: string | null, last: number) => (s && /^\d{1,4}$/.test(s) && Number(s) <= last ? Number(s) : last);
+
+/**
+ * A PGN tag line. A quote or backslash in the value becomes ' or /: PGN escapes them with a backslash, but not
+ * every reader knows that (chess.js refuses the whole game).
+ */
+export const pgnTag = (name: string, value: string | number) => `[${name} "${String(value).replace(/"/g, "'").replace(/\\/g, '/')}"]`;

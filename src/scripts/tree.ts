@@ -1,5 +1,6 @@
 import { Chess, validateFen } from 'chess.js';
-import { splitPgn } from '../lib/pgn';
+import { pgnTag } from '../lib/chess/notation';
+import { isFiller, pgnResult, splitPgn } from '../lib/pgn';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -89,7 +90,7 @@ export class GameTree {
   toPgn(headers: Record<string, string> = {}): string {
     const h = { Event: 'Analysis', Site: 'https://chessmoments.com/analysis/', ...headers };
     if (this.startFen !== START_FEN) Object.assign(h, { SetUp: '1', FEN: this.startFen });
-    const tags = Object.entries(h).map(([k, v]) => `[${k} "${v.replace(/"/g, "'")}"]`);
+    const tags = Object.entries(h).map(([k, v]) => pgnTag(k, v));
     const moves = renderLine(this.root, true).join(' ');
     return `${tags.join('\n')}\n\n${moves ? `${moves} ` : ''}*\n`;
   }
@@ -181,10 +182,10 @@ export function importPgn(text: string): { tree: GameTree; notes: string[] } {
       ({ cur, prev } = s);
     } else if (/^\$\d+$/.test(tok) || /^[!?]+$/.test(tok)) {
       dropped = true;
-    } else if (!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
+    } else if (!pgnResult(tok)) {
       // Move numbers may be glued to the move ("12.Nf3", "12...Nf6", "12…Nf6").
       const raw = tok.replace(/^\d+(\.+|…)/, '');
-      if (!raw || /^[.…]+$/.test(raw)) continue;
+      if (!raw || isFiller(raw)) continue;
       const san = raw.replace(/[!?]+$/, '').replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
       if (/[!?]$/.test(raw)) dropped = true;
       if (++count > MAX_IMPORT_MOVES) throw new Error(`more than ${MAX_IMPORT_MOVES} moves`);

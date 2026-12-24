@@ -4,14 +4,16 @@ import { gameMoves, getEventWithGames, query, type EventRow } from './games';
 import { contains } from './game-search';
 import { isUploaded } from './uploads';
 import { analyseEvent, type EventAnalysis, type EventGame } from './event';
-import { EVENTS_PAGE_SIZE } from './event-view';
+import { eventFinished, EVENTS_PAGE_SIZE } from './event-view';
 
 export async function loadEvent(slug: string) {
   const data = await getEventWithGames(slug);
   if (!data) return null;
   const { event, games } = data;
-  // Uploaded tournaments have no "finished" flag: their standings are never called final.
-  return { event, games, a: analyseEvent(games, event.type, { ongoing: isUploaded(event.id), name: event.name }) };
+  // TWIC events running at the time of the latest issue are in the database too: nothing is final until the
+  // event is over. Uploaded tournaments may get rounds at any time: their standings are never called final.
+  const over = eventFinished(event);
+  return { event, games, a: analyseEvent(games, event.type, { ongoing: isUploaded(event.id) || !over, over, name: event.name }) };
 }
 
 export type EventListRow = Pick<EventRow, 'id' | 'name' | 'site' | 'slug' | 'start_date' | 'end_date' | 'games'>;

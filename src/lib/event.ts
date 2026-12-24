@@ -168,6 +168,8 @@ export interface KoMatch {
   bPts: number;
   games: EventGame[];
   winner: number | null;
+  /** The event is running and this is the match or the bracket's last round: more games may come, so no winner yet. */
+  open?: boolean;
 }
 
 export interface KoRound {
@@ -187,6 +189,8 @@ export interface TeamKoMatch {
   winner: string | null;
   /** How the winner is known: the main score, the tiebreak games, or only because they played the next round. */
   how: 'score' | 'tiebreak' | 'later' | null;
+  /** The event is running and this match may get more games or a tiebreak: no winner yet. */
+  open?: boolean;
 }
 
 export interface TeamKoRound {
@@ -213,7 +217,7 @@ export interface EventAnalysis {
   coverage: number;
   /** Swiss: rounds with far fewer games than the others (only partly in the database). */
   thinRounds: number[];
-  /** Standings may still change (uploaded tournaments have no "finished" flag): no "final" wording. */
+  /** The event may still get games: no "final" wording, no winner of a match or final (analyseEvent()'s options). */
   ongoing: boolean;
   /** Round robin: number of cycles (1 = single, 2 = double round robin). */
   cycles: number;
@@ -236,7 +240,12 @@ export interface EventAnalysis {
   highlights: Highlight[];
 }
 
-export function analyseEvent(games: EventGame[], eventType: string | null, opts: { ongoing?: boolean; name?: string } = {}): EventAnalysis {
+/**
+ * `ongoing`: the event may still get games. `over`: its last game was weeks ago (eventFinished()); a match or a
+ * bracket is then taken as decided even when `ongoing` is set, as it always is for uploaded tournaments, whose
+ * standings are never called final.
+ */
+export function analyseEvent(games: EventGame[], eventType: string | null, opts: { ongoing?: boolean; over?: boolean; name?: string } = {}): EventAnalysis {
   const type = (eventType ?? '').toLowerCase();
   const players = new Map<number, Player>();
   const elos = new Map<number, number[]>();
@@ -412,6 +421,8 @@ export function analyseEvent(games: EventGame[], eventType: string | null, opts:
   const avgElo = ratings.length ? Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length) : null;
   const category = format === 'round-robin' && avgElo && avgElo >= 2251 && ratings.length === n ? Math.floor((avgElo - 2251) / 25) + 1 : null;
 
+  const bracket = format === 'match' || format === 'knockout' || (format === 'team' && type.includes('k.o'));
+  const ongoing = !!opts.ongoing && !(bracket && opts.over);
   const analysis: EventAnalysis = {
     format,
     players,
@@ -419,7 +430,7 @@ export function analyseEvent(games: EventGame[], eventType: string | null, opts:
     complete,
     coverage,
     thinRounds,
-    ongoing: !!opts.ongoing,
+    ongoing,
     cycles,
     avgElo,
     category,
@@ -428,7 +439,7 @@ export function analyseEvent(games: EventGame[], eventType: string | null, opts:
     highlights: highlights(games),
   };
   if (format === 'team') {
-    const t = (analysis.teams = analyseTeams(rounds, players, parsed, { knockout: type.includes('k.o'), olympiad: /olympiad/i.test(opts.name ?? games[0]?.event_name ?? '') }));
+    const t = (analysis.teams = analyseTeams(rounds, players, parsed, { knockout: type.includes('k.o'), ongoing, olympiad: /olympiad/i.test(opts.name ?? games[0]?.event_name ?? '') }));
     // Coverage as for a Swiss: in a complete event the median team plays (nearly) every round that has
     // matches; when only some matches were published (one club's, the top tables), most play a few.
     // Knockouts lose teams every round and small round robins have byes, so it doesn't apply there.
@@ -441,8 +452,8 @@ export function analyseEvent(games: EventGame[], eventType: string | null, opts:
     // Boards missing from the database (forfeits, unpublished games): the standings are approximate.
     analysis.complete = t.matches.every((m) => m.complete) && !t.partial;
   }
-  if (format === 'knockout') analysis.knockout = analyseKnockout(rounds, players, parsed);
-  if (format === 'match') analysis.knockout = [{ n: 1, name: 'Match', matches: [koMatch(1, [...games].sort((a, b) => a.id - b.id), players)] }];
+  if (format === 'knockout') analysis.knockout = analyseKnockout(rounds, players, parsed, ongoing);
+  if (format === 'match') analysis.knockout = [{ n: 1, name: 'Match', matches: [koMatch(1, [...games].sort((a, b) => a.id - b.id), players, ongoing)] }];
   return analysis;
 }
 
@@ -493,7 +504,7 @@ function analyseTeams(
   rounds: RoundInfo[],
   players: Map<number, Player>,
   parsed: Map<number, { n: number | null; sub: number[] }>,
-  opts: { knockout: boolean; olympiad: boolean },
+  opts: { knockout: boolean; ongoing: boolean; olympiad: boolean },
 ): NonNullable<EventAnalysis['teams']> {
   const matches: TeamMatch[] = [];
   for (const r of rounds) {
@@ -603,7 +614,7 @@ function analyseTeams(
   }
   for (const list of rosters.values()) list.sort((a, b) => a.board - b.board || b.games - a.games);
 
-  return { boards, matches, standingsAfter, rosters, roundRobin, partial: false, ...(opts.knockout ? { knockout: teamKnockout(matches, parsed) } : {}) };
+  return { boards, matches, standingsAfter, rosters, roundRobin, partial: false, ...(opts.knockout ? { knockout: teamKnockout(matches, parsed, opts.ongoing) } : {}) };
 }
 
 /**
@@ -611,8 +622,10 @@ function analyseTeams(
  * mini-matches ('3.1', '3.2': Round tags repeat the second number) and add tiebreak mini-matches or an
  * armageddon game ('3.3', '3.4'); the usual number of mini-matches counts as the main score and the
  * rest as the tiebreak. When the second number differs on every board, it is the board, not a leg.
+ * While the event is `ongoing`, a match of the last round has a winner only when it can't get more games: the
+ * earlier rounds were single matches and its boards decide it.
  */
-function teamKnockout(matches: TeamMatch[], parsed: Map<number, { n: number | null; sub: number[] }>): TeamKoRound[] {
+function teamKnockout(matches: TeamMatch[], parsed: Map<number, { n: number | null; sub: number[] }>, ongoing: boolean): TeamKoRound[] {
   const legsOf = (m: TeamMatch) => {
     const byLeg = new Map<number, EventGame[]>();
     for (const g of m.games) {
@@ -676,6 +689,11 @@ function teamKnockout(matches: TeamMatch[], parsed: Map<number, { n: number | nu
       k.how = 'later';
     }
   });
+  if (ongoing)
+    for (const k of bracket.at(-1)?.matches ?? []) {
+      if (k.replay || (bracket.length > 1 && mainLegs === 1 && k.how === 'score')) continue;
+      [k.winner, k.how, k.open] = [null, null, true];
+    }
   nameKnockoutRounds(bracket, (k) => [k.match.home, k.match.away], (k) => k.winner);
   return out;
 }
@@ -702,7 +720,7 @@ function nameKnockoutRounds<M, K>(out: { name: string; matches: M[] }[], sides: 
   }
 }
 
-function analyseKnockout(rounds: RoundInfo[], players: Map<number, Player>, parsed: Map<number, { n: number | null; sub: number[] }>): KoRound[] {
+function analyseKnockout(rounds: RoundInfo[], players: Map<number, Player>, parsed: Map<number, { n: number | null; sub: number[] }>, ongoing: boolean): KoRound[] {
   const out: KoRound[] = [];
   for (const r of rounds) {
     const byPair = new Map<string, EventGame[]>();
@@ -710,28 +728,31 @@ function analyseKnockout(rounds: RoundInfo[], players: Map<number, Player>, pars
       const k = pairKey(g.white_id, g.black_id);
       (byPair.get(k) ?? byPair.set(k, []).get(k)!).push(g);
     }
+    // The last round of a running event may still get games.
+    const open = ongoing && r === rounds.at(-1);
     // Games of a match in played order (ids follow date and file order).
-    const matches = [...byPair.values()].map((list) => koMatch(r.n, list.sort((x, y) => x.id - y.id), players));
+    const matches = [...byPair.values()].map((list) => koMatch(r.n, list.sort((x, y) => x.id - y.id), players, open));
     matches.sort((x, y) => (parsed.get(x.games[0].id)!.sub[0] ?? 0) - (parsed.get(y.games[0].id)!.sub[0] ?? 0) || x.games[0].id - y.games[0].id);
     out.push({ n: r.n, name: `Round ${r.n}`, matches });
   }
-  // Level on points: the player seen in a later round went through; otherwise an odd number of games
-  // (three or more) ending in a draw ends with an armageddon game, which Black wins on a draw.
+  // Level on points, or a game without a result: the player seen in a later round went through. Otherwise,
+  // when level, an odd number of games (three or more) ending in a draw ends with an armageddon game, which
+  // Black wins on a draw.
   out.forEach((r, i) => {
     const ahead = new Set(out.slice(i + 1).flatMap((x) => x.matches.flatMap((m) => [m.a.id, m.b.id])));
     for (const m of r.matches) {
-      if (m.winner !== null || m.aPts !== m.bPts) continue;
+      if (m.open || (m.winner !== null && m.games.every((g) => whiteScore(g.result) !== null))) continue;
       const [inA, inB] = [ahead.has(m.a.id), ahead.has(m.b.id)];
       const last = m.games.at(-1)!;
       if (inA !== inB) m.winner = inA ? m.a.id : m.b.id;
-      else if (m.games.length >= 3 && m.games.length % 2 === 1 && last.result === '1/2-1/2') m.winner = last.black_id;
+      else if (m.winner === null && m.games.length >= 3 && m.games.length % 2 === 1 && last.result === '1/2-1/2') m.winner = last.black_id;
     }
   });
   nameKnockoutRounds(out, (m) => [m.a.id, m.b.id], (m) => m.winner);
   return out;
 }
 
-function koMatch(round: number, list: EventGame[], players: Map<number, Player>): KoMatch {
+function koMatch(round: number, list: EventGame[], players: Map<number, Player>, open: boolean): KoMatch {
   const a = players.get(list[0].white_id)!;
   const b = players.get(list[0].black_id)!;
   let ap = 0;
@@ -742,7 +763,7 @@ function koMatch(round: number, list: EventGame[], players: Map<number, Player>)
     ap += g.white_id === a.id ? ws : 1 - ws;
     bp += g.white_id === a.id ? 1 - ws : ws;
   }
-  return { round, a, b, aPts: ap, bPts: bp, games: list, winner: ap > bp ? a.id : bp > ap ? b.id : null };
+  return { round, a, b, aPts: ap, bPts: bp, games: list, winner: open || ap === bp ? null : ap > bp ? a.id : b.id, ...(open ? { open } : {}) };
 }
 
 /**
@@ -762,9 +783,9 @@ export function finalTeamMatch(a: EventAnalysis): TeamKoMatch | null {
 }
 
 /**
- * The winner(s): top of the final standings, the knockout final's winner, or the top team(s). Nobody
- * while the standings can't be trusted to be the real ones: an incomplete event, a Swiss with rounds
- * only partly in the database, a team event with most matches missing, or one still being played.
+ * The winner(s): top of the final standings, the winner of the match or the knockout final, or the top
+ * team(s). Nobody while the standings can't be trusted to be the real ones: an incomplete event, a Swiss with
+ * rounds only partly in the database, a team event with most matches missing, or one still being played.
  */
 export function winners(a: EventAnalysis): string[] {
   if (a.format === 'team' && a.teams) {
@@ -822,7 +843,7 @@ export function roundStory(a: EventAnalysis, n: number): string[] {
       if (k.how === 'score') out.push(`${k.winner} beat ${loser} ${sc(k.main, true)} in ${where}.`);
       else if (k.how === 'tiebreak') out.push(`${k.winner} beat ${loser} on tiebreak in ${where} after ${sc(k.main, true)} (tiebreak ${sc(k.tiebreak!, true)}).`);
       else if (k.how === 'later') out.push(`${k.winner} went through against ${loser} in ${where}.`);
-      else if (k.main[0] === k.main[1] && k.match.decided)
+      else if (!k.open && k.main[0] === k.main[1] && k.match.decided)
         out.push(`${h} and ${aw} drew ${sc(k.main, false)} in ${where}; the tiebreak that decided it is not in the database.`);
       else out.push(`${h} and ${aw} are ${sc(k.main, false)} in ${where} in the games in the database.`);
     } else {
@@ -892,16 +913,17 @@ export function roundStory(a: EventAnalysis, n: number): string[] {
     const name = (id: number) => a.players.get(id)!.name;
     if (round.matches.length === 1 || round.name.startsWith('Final')) {
       const m = round.matches[0];
+      const score = `${pts(Math.max(m.aPts, m.bPts))}–${pts(Math.min(m.aPts, m.bPts))}`;
+      const where = round.name === `Round ${n}` ? ` in round ${n}` : ` in the ${round.name === 'Final and third place' ? 'final' : round.name.toLowerCase()}`;
       if (m.winner) {
-        const score = `${pts(Math.max(m.aPts, m.bPts))}–${pts(Math.min(m.aPts, m.bPts))}`;
-        const where = ` in the ${round.name === 'Final and third place' ? 'final' : round.name.toLowerCase()}`;
         const loser = name(m.winner === m.a.id ? m.b.id : m.a.id);
         // Level on points: decided by an armageddon game or a tiebreak not in the database.
         out.push(m.aPts === m.bPts ? `${name(m.winner)} beat ${loser}${where} on tiebreak after ${score}.` : `${name(m.winner)} beat ${loser} ${score}${where}.`);
       }
+      else if (m.open && m.aPts !== m.bPts) out.push(`${m.aPts > m.bPts ? m.a.name : m.b.name} leads ${m.aPts > m.bPts ? m.b.name : m.a.name} ${score}${where} so far.`);
       else out.push(`${m.a.name} and ${m.b.name} are level ${pts(m.aPts)}–${pts(m.bPts)} in the games in the database.`);
     } else {
-      const tiebreaks = round.matches.filter((m) => m.games.length > Math.min(typical, 2)).length;
+      const tiebreaks = round.matches.filter((m) => !m.open && m.games.length > Math.min(typical, 2)).length;
       out.push(`${round.matches.length} matches${tiebreaks ? `, ${tiebreaks} of them decided after more than two games` : ''}.`);
       const upsets = round.matches.filter((m) => m.winner && m.a.elo && m.b.elo && (m.winner === m.a.id ? m.b.elo - m.a.elo : m.a.elo - m.b.elo) >= 100);
       if (upsets.length) out.push(`Upsets: ${list(upsets.slice(0, 3).map((m) => `${name(m.winner!)} knocked out ${name(m.winner === m.a.id ? m.b.id : m.a.id)}`))}.`);

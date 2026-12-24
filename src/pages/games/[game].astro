@@ -5,6 +5,7 @@ import Layout from '../../layouts/Layout.astro';
 import BoardDiagram from '../../components/BoardDiagram.astro';
 import GameTable from '../../components/GameTable.astro';
 import '../../styles/board.css';
+import { pgnTag } from '../../lib/chess/notation';
 import { parseRound } from '../../lib/event';
 import { getGamePage, gamePath, resultLabel, twicIssueUrl } from '../../lib/games';
 import { isUploaded } from '../../lib/uploads';
@@ -49,17 +50,17 @@ const roundText = roundN && game.round ? `, round ${game.round.trim()}` : '';
 const title = `${game.white_name} vs ${game.black_name}, ${game.event_name}${year && !game.event_name.includes(year) ? ` ${year}` : ''}${roundText}`;
 const movesText = sans.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(' ');
 const pgn = [
-  `[Event "${game.event_name}"]`,
-  game.event_site ? `[Site "${game.event_site}"]` : null,
-  `[Date "${(game.date ?? '????').replace(/-/g, '.')}"]`,
-  game.round ? `[Round "${game.round}"]` : null,
-  `[White "${game.white_name}"]`,
-  `[Black "${game.black_name}"]`,
-  `[Result "${game.result}"]`,
-  game.white_elo ? `[WhiteElo "${game.white_elo}"]` : null,
-  game.black_elo ? `[BlackElo "${game.black_elo}"]` : null,
-  game.eco ? `[ECO "${game.eco}"]` : null,
-  game.twic ? `[Source "The Week in Chess ${game.twic}"]` : null,
+  pgnTag('Event', game.event_name),
+  game.event_site ? pgnTag('Site', game.event_site) : null,
+  pgnTag('Date', (game.date ?? '????').replace(/-/g, '.')),
+  game.round ? pgnTag('Round', game.round) : null,
+  pgnTag('White', game.white_name),
+  pgnTag('Black', game.black_name),
+  pgnTag('Result', game.result),
+  game.white_elo ? pgnTag('WhiteElo', game.white_elo) : null,
+  game.black_elo ? pgnTag('BlackElo', game.black_elo) : null,
+  game.eco ? pgnTag('ECO', game.eco) : null,
+  game.twic ? pgnTag('Source', `The Week in Chess ${game.twic}`) : null,
   '',
   `${movesText} ${game.result}`,
 ]

@@ -89,6 +89,12 @@ describe('splitPgn', () => {
     expect(games[1]).toBe(g2);
   });
 
+  it('does not split at a comment that wraps onto a line starting with "["', () => {
+    const a = game('1. e4 {[%eval 0.2]\n[%clk 1:29:50]} e5 {see\n[Diagram] here} 2. Nf3 1-0', { Result: '1-0' });
+    expect(splitPgn(`${a}\n\n${game('1. d4 *')}\n`)).toHaveLength(2);
+    expect(parsed(splitPgn(a)[0])).toMatchObject({ moves: 'e4 e5 Nf3', result: '1-0' });
+  });
+
   it('ignores leading and trailing blank lines', () => {
     const games = splitPgn(`\n\n  \n${g1}\n\n\n`);
     expect(games).toHaveLength(1);
@@ -194,6 +200,12 @@ describe('parseGame', () => {
     expect(r.black).toBe('x'.repeat(100));
   });
 
+  it('accepts dots apart from their move number, an ellipsis character and "e.p."', () => {
+    expect(parsed(game('1. e4 {good} 1. ... e5 2.Nf3 *')).moves).toBe('e4 e5 Nf3');
+    expect(parsed(game('1. e4 {good} 1… e5 2. Nf3 … Nc6 *')).moves).toBe('e4 e5 Nf3 Nc6');
+    expect(parsed(game('1. e4 a6 2. e5 d5 3. exd6 e.p. *')).moves).toBe('e4 a6 e5 d5 exd6');
+  });
+
   it('drops brace and semicolon comments, even ones that contain moves', () => {
     const text = game('1. e4 {a comment with 1... e5 2. Nf3 in it} c5 ; to end of line 2. d4 d5\n2. Nf3 {multi\nline\n3. d4} d6 *');
     expect(parsed(text)).toMatchObject({ moves: 'e4 c5 Nf3 d6', plies: 4 });
@@ -253,6 +265,13 @@ describe('parseGame', () => {
       expect(parsed(game('1. e4 e5\n1-0')).result).toBe('1-0');
     });
 
+    it('reads ½-½, 1/2 and en dashes, as tag and as terminator', () => {
+      for (const r of ['½-½', '½–½', '½', '1/2', '1/2–1/2']) {
+        expect(parsed(game(`1. e4 e5 ${r}`))).toMatchObject({ moves: 'e4 e5', result: '1/2-1/2' });
+        expect(parsed(game('1. e4 e5', { Result: r })).result).toBe('1/2-1/2');
+      }
+      expect(parsed(game('1. e4 e5 1–0')).result).toBe('1-0');
+    });
     it('is * when neither tag nor terminator give one', () => {
       expect(parsed(game('1. e4 e5')).result).toBe('*');
       expect(parsed(game('1. e4 e5', { Result: 'draw' })).result).toBe('*');
