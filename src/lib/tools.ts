@@ -7,6 +7,12 @@ export const TOOLS = [
     agent: 'Today\'s puzzle as JSON: /puzzle/today.json (or /puzzle/YYYY-MM-DD.json). Archive: /puzzle/archive/',
   },
   {
+    href: '/moments/',
+    name: 'Moments',
+    blurb: 'The critical positions of the week’s top games. Play your move, then see what the master played.',
+    agent: 'The newest week at /moments/, an earlier one at /moments/<TWIC issue>/. The HTML lists every position (link with its FEN), the best line, the move played and the evaluations.',
+  },
+  {
     href: '/openings/',
     name: 'Chess openings',
     blurb: 'Every named opening line with Lichess statistics, engine evaluation, best replies and a board diagram.',

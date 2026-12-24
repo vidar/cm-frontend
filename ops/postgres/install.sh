@@ -51,7 +51,7 @@ TAILNET_CLIENTS=${TAILNET_CLIENTS:-${saved_clients:-100.120.87.91}}   # tailnet 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root (sudo)"
-for f in db/grants.sql analysis.pg.sql annotation.pg.sql uploads.pg.sql twic/indexes.pg.sql; do
+for f in db/grants.sql analysis.pg.sql annotation.pg.sql uploads.pg.sql moments.pg.sql twic/indexes.pg.sql; do
   [ -f "$KIT/scripts/$f" ] || die "scripts/$f not found next to the kit ($KIT)"
 done
 if [ -n "$TAILSCALE_IP" ]; then
@@ -236,12 +236,12 @@ if [ "$(psql_su -d "$DB" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname =
   # Without the "already exists, skipping" notices of a rerun. A table someone holds (the nightly dump, an
   # import) is not waited for: a queued schema change would hold up the site's queries behind it.
   migrated=1
-  for f in scripts/analysis.pg.sql scripts/annotation.pg.sql scripts/uploads.pg.sql scripts/db/grants.sql; do
+  for f in scripts/analysis.pg.sql scripts/annotation.pg.sql scripts/uploads.pg.sql scripts/moments.pg.sql scripts/db/grants.sql; do
     PGOPTIONS='-c client_min_messages=warning -c lock_timeout=10s' psql -X -q -v ON_ERROR_STOP=1 -p "$PORT" -d "dbname=$DB user=cm_owner" -f "$KIT/$f" \
       || die "$f failed (the error is above). If it says \"lock timeout\", a table is busy (the nightly backup from 03:20 UTC,
   an import or a restore holds it): run install.sh again in a few minutes."
   done
-  echo "applied scripts/analysis.pg.sql, annotation.pg.sql, uploads.pg.sql and scripts/db/grants.sql"
+  echo "applied scripts/analysis.pg.sql, annotation.pg.sql, uploads.pg.sql, moments.pg.sql and scripts/db/grants.sql"
   # The games indexes (CREATE INDEX IF NOT EXISTS; the TWIC importer runs the same file), so a new index arrives
   # with a kit update. Building one blocks writes to its table (not reads) for a few minutes. A busy games table
   # (an import's swap, an upload publish, the nightly dump) doesn't fail the run: it says to rerun later.

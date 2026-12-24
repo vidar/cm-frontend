@@ -69,7 +69,7 @@ describe('robots.txt', () => {
   it('keeps every AI-training crawler bots.ts knows off the TWIC paths', async () => {
     const training = (await groups()).find((g) => g.includes('User-agent: GPTBot'))!;
     for (const t of [...TRAINING_AGENTS, ...TRAINING_ROBOTS_ONLY]) expect(training, t).toContain(`User-agent: ${t}\n`);
-    for (const p of ['/games/', '/players/', '/events/', '/sitemaps/', '/upload/', '/admin/', '/health/']) expect(training).toContain(`Disallow: ${p}\n`);
+    for (const p of ['/games/', '/players/', '/events/', '/moments/', '/sitemaps/', '/upload/', '/admin/', '/health/']) expect(training).toContain(`Disallow: ${p}\n`);
   });
 
   it('lets everyone else read the database pages but not the private routes', async () => {

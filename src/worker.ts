@@ -1,5 +1,5 @@
 // Worker entry (wrangler.jsonc "main"): the Astro app, behind a maintenance switch for the games
-// database. With the var MAINTENANCE = "1" the database routes (games, players, events, sitemaps,
+// database. With the var MAINTENANCE = "1" the database routes (games, players, events, moments, sitemaps,
 // uploads) answer 503 with the page below and nothing reaches the database; the rest of the site
 // (puzzles, openings, tools, the homepage, robots.txt) keeps working, which is what search engines
 // want to see during an outage (a 503 on robots.txt stops crawling; a 503 on a URL for more than

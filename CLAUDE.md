@@ -19,7 +19,7 @@ Astro site for https://chessmoments.com, deployed to Cloudflare Workers via Work
   - after `npm run build`, check `dist/client/sitemap-0.xml` and `dist/client/robots.txt`.
 - **AI crawlers:** `src/pages/robots.txt.ts` is the single source of the policy: search/assistant
   agents may read everything; AI *training* crawlers (list: `TRAINING_AGENTS` in `src/lib/bots.ts`) are disallowed
-  on the TWIC database paths (`/games/`, `/players/`, `/events/`, `/sitemaps/`) because Mark's permission covers
+  on the TWIC database paths (`/games/`, `/players/`, `/events/`, `/moments/`, `/sitemaps/`) because Mark's permission covers
   display only.
   Cloudflare's "Block AI bots", managed robots.txt and AI-training preference are therefore off for
   the zone; don't re-enable them without updating this policy. Social preview cards: `/og.png`
@@ -120,6 +120,14 @@ Astro site for https://chessmoments.com, deployed to Cloudflare Workers via Work
   postamble set the game in its tournament: standings going into the round and after it (team standings and the
   match score in team events, the match score in knockouts/matches), from `src/lib/annotate-context.ts`, which
   gives only what was known at the time (no final standings).
+- **Moments (`/moments/`, `/moments/<TWIC issue>/`):** each week's critical positions; the visitor gets one try, then
+  sees what the master played and what every move was worth. Made offline after the weekly import by
+  `scripts/twic/moments.py` (rules in `pick_moments.py`, see its README section), which writes table `moments`
+  (`scripts/moments.pg.sql`, owned by `cm_owner`; the site only reads it, so it has no write grant). `src/lib/moments.ts`
+  reads a week in one statement (joined to `games`: a deleted game takes its moment along; the AI note on the move is
+  shown if the game has one), `src/lib/moments-view.ts` is the pure half shared with `src/scripts/moments.ts`. Results
+  stay in localStorage (`cm-moments`, named on `/privacy/`). It is a database route: paced, cached under the
+  `games-db` tag, closed by `MAINTENANCE`, off limits to training crawlers.
 - **Tournament uploads (`/upload/`):** organisers create a tournament and get a secret link
   (`/upload/<token>/`, only a SHA-256 of the token is stored) to upload PGN round by round (or a whole file
   split by Round tags), replace or remove rounds, and preview standings. Uploads live in tables `uploads`

@@ -85,6 +85,8 @@ export default defineConfig({
         'https://chessmoments.com/games/search/',
         'https://chessmoments.com/players/',
         'https://chessmoments.com/events/',
+        // The newest week's Moments; older weeks are linked from it.
+        'https://chessmoments.com/moments/',
         ...puzzleDates.map((d) => `https://chessmoments.com/puzzle/${d}/`),
       ],
     }),

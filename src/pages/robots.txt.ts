@@ -7,7 +7,7 @@ import { TRAINING_AGENTS, TRAINING_ROBOTS_ONLY } from '../lib/bots';
 // doesn't extend to AI training. Cloudflare's "Block AI bots" is off so this file decides. The list of
 // training crawlers lives in src/lib/bots.ts, which also paces them if they ignore this file.
 const TRAINING_BOTS = [...TRAINING_ROBOTS_ONLY, ...TRAINING_AGENTS];
-const TWIC_PATHS = ['/games/', '/players/', '/events/', '/sitemaps/'];
+const TWIC_PATHS = ['/games/', '/players/', '/events/', '/moments/', '/sitemaps/'];
 
 export const GET: APIRoute = ({ site }) => {
   const sitemap = new URL('sitemap-index.xml', site);

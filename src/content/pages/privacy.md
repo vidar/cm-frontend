@@ -13,7 +13,7 @@ chessmoments is a free, non-commercial chess site run by a private individual. T
 - **Analytics:** [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) counts page views without cookies and without following you from site to site.
 - **Hosting:** the site runs on Cloudflare, which needs your IP address and browser details to deliver each page and to protect the site from abuse. Our request logs there are deleted after a few days.
 - **Rate limits:** to keep the games database and the engine available, requests are counted per IP address for one minute at a time. These counters are not stored by us.
-- **Settings in your browser:** your board style, chess clock settings and daily puzzle results are kept in your browser's local storage (`cm-board`, `cm-clock`, `cm-puzzle-results`). They never leave your device. Clear the site's data in your browser to remove them.
+- **Settings in your browser:** your board style, chess clock settings, daily puzzle results and Moments results are kept in your browser's local storage (`cm-board`, `cm-clock`, `cm-puzzle-results`, `cm-moments`). They never leave your device. Clear the site's data in your browser to remove them.
 
 ## Players in the games database
 

@@ -1,0 +1,23 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import MomentsView from '../../components/MomentsView.astro';
+import { getMoments } from '../../lib/moments';
+
+export const prerender = false;
+
+const set = await getMoments();
+const first = set?.moments[0];
+// The newest set changes once a week; the cache is purged by tag when it does (scripts/twic/README.md).
+Astro.response.headers.set('Cache-Control', set ? 'public, max-age=300, s-maxage=86400' : 'public, max-age=60, s-maxage=300');
+---
+
+<Layout
+  title="Moments: find the move the masters had to find"
+  description="The critical positions of this week's top chess games. Play your move, then see what the master played and what it was worth."
+  og={first && { fen: first.fen, lastMove: [first.last.slice(0, 2), first.last.slice(2, 4)], flip: first.side === 'b', kicker: 'Moments of the week', title: `${first.side === 'w' ? 'White' : 'Black'} to move. What would you play?`, subtitle: 'The critical positions of this week’s top games.', footer: first.title }}
+  wide
+>
+  <h1>Moments</h1>
+  <p>The critical positions of the week’s top games. Play your move, then see what the master played and what it was worth.</p>
+  {set ? <MomentsView set={set} /> : <p>The first set is on its way: it comes with the next week of games. Meanwhile, try the <a href="/puzzle/">daily puzzle</a>.</p>}
+</Layout>

@@ -4,7 +4,7 @@
 // A parameter a database page starts reading must be added here, or its variants would share
 // one entry.
 
-/** Every query parameter read by /games/, /players/, /events/ and /sitemaps/ routes. */
+/** Every query parameter read by /games/, /players/, /events/ and /sitemaps/ routes (/moments/ reads none). */
 export const KEY_PARAMS = new Set([
   // player pages and event pages; the events index (page, q, year)
   'page', 'color', 'all', 'year',

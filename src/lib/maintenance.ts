@@ -1,6 +1,6 @@
 // Maintenance switch for the games database (src/worker.ts): with the var MAINTENANCE = "1" the
 // database routes answer 503 and nothing may reach the database.
-const DB_ROUTES = /^\/(games|players|events|sitemaps|upload)(\/|$)/i;
+const DB_ROUTES = /^\/(games|players|events|moments|sitemaps|upload)(\/|$)/i;
 
 /** The path as Astro routes it: percent-decoded until stable (it decodes up to 10 times) and with `//` collapsed, so `/%67ames/` can't slip past. */
 export function routedPath(pathname: string): string {

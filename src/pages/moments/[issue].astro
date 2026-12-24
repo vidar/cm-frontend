@@ -1,0 +1,34 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import MomentsView from '../../components/MomentsView.astro';
+import { longDate } from '../../lib/event-view';
+import { getMoments, issueParam } from '../../lib/moments';
+
+export const prerender = false;
+
+const issue = issueParam(Astro.params.issue);
+const set = issue ? await getMoments(issue) : null;
+// As on the other database pages: missing weeks are cached too, but not a HEAD's empty body.
+if (!set) {
+  const res = await Astro.rewrite('/404');
+  if (Astro.request.method === 'GET') res.headers.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
+  return res;
+}
+const first = set.moments[0];
+Astro.response.headers.set('Cache-Control', 'public, max-age=3600, s-maxage=604800');
+---
+
+<Layout
+  title={`Moments, week of ${longDate(set.date)}`}
+  description={`${set.moments.length} critical positions from the top chess games of the week of ${longDate(set.date)}. Play your move, then see what the master played.`}
+  og={{ fen: first.fen, lastMove: [first.last.slice(0, 2), first.last.slice(2, 4)], flip: first.side === 'b', kicker: 'Moments of the week', title: `${first.side === 'w' ? 'White' : 'Black'} to move. What would you play?`, subtitle: `The critical positions of the week of ${longDate(set.date)}.`, footer: first.title }}
+  wide
+>
+  <p class="crumbs"><a href="/moments/">Moments</a></p>
+  <h1>Moments, week of {longDate(set.date)}</h1>
+  <MomentsView set={set} />
+</Layout>
+
+<style>
+  .crumbs { font-size: 0.9rem; margin-bottom: 0; }
+</style>

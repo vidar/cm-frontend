@@ -28,7 +28,7 @@ import { dbCacheKey } from './lib/cache-key';
 import { limiterKey } from './lib/client';
 import { routedPath } from './lib/maintenance';
 
-const DB_PAGES = /^\/(games|players|events|sitemaps)(\/|$)/i;
+const DB_PAGES = /^\/(games|players|events|moments|sitemaps)(\/|$)/i;
 declare const __BUILD_ID__: string;
 declare const __DATA_VERSION__: string;
 const HOST = 'chessmoments.com'; // the Cache API is a no-op on workers.dev previews anyway

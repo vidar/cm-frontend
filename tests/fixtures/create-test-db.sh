@@ -19,7 +19,7 @@ END $$;
 SQL
 run -d postgres -c "CREATE DATABASE \"$db\" OWNER cm_owner"
 for pass in 1 2; do
-  for f in scripts/twic/schema.pg.sql scripts/twic/indexes.pg.sql scripts/analysis.pg.sql scripts/annotation.pg.sql scripts/uploads.pg.sql scripts/db/grants.sql; do
+  for f in scripts/twic/schema.pg.sql scripts/twic/indexes.pg.sql scripts/analysis.pg.sql scripts/annotation.pg.sql scripts/uploads.pg.sql scripts/moments.pg.sql scripts/db/grants.sql; do
     run -d "$db" -c 'SET ROLE cm_owner' -f "$root/$f"
   done
 done

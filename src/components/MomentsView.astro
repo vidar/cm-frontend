@@ -1,0 +1,117 @@
+---
+// A week's Moments: the board to play on (src/scripts/moments.ts), and every position with its answer as text.
+import BoardDiagram from './BoardDiagram.astro';
+import BoardStyle from './BoardStyle.astro';
+import { longDate } from '../lib/event-view';
+import { twicIssueUrl } from '../lib/games';
+import type { MomentsSet } from '../lib/moments';
+import '../styles/board.css';
+
+interface Props {
+  set: MomentsSet;
+}
+const { set } = Astro.props;
+const { moments, issue } = set;
+const first = moments[0];
+const side = (s: 'w' | 'b') => (s === 'w' ? 'White' : 'Black');
+const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)];
+const analysis = (m: (typeof moments)[number]) => `/analysis/?fen=${m.fen.replace(/ /g, '_')}${m.side === 'b' ? '&flip=1' : ''}`;
+// "</script>" inside a name would end the element early.
+const data = JSON.stringify(moments).replace(/</g, '\\u003c');
+---
+
+<section class="moments" data-issue={issue}>
+  <p class="week">Week of {longDate(set.date)} · games from <a href={twicIssueUrl(issue)} rel="nofollow">The Week in Chess {issue}</a> by Mark Crowther</p>
+
+  <ol class="steps" id="m-steps" aria-label="Positions" hidden>
+    {moments.map((m, i) => <li><button type="button" data-step={i} aria-label={`Position ${i + 1}`}>{i + 1}</button></li>)}
+  </ol>
+
+  <div class="stage">
+    <div class="left">
+      <p class="game" id="m-game"><strong>{first.title}</strong> <span>{first.event} · {side(first.side)} to move</span></p>
+      <div class="board-wrap" id="m-board">
+        <BoardDiagram fen={first.fen} flip={first.side === 'b'} highlight={squares(first.last)} title={`${side(first.side)} to move`} />
+      </div>
+      <div class="board-style-row"><BoardStyle /></div>
+    </div>
+
+    <div class="right">
+      <p class="prompt" id="m-status" aria-live="polite"><strong>{side(first.side)} to move.</strong> One move turns this position. You get one try, as {first.player} did.</p>
+      <div class="answer" id="m-answer" hidden>
+        <table>
+          <caption class="cm-sr-only">Evaluation after each move, in pawns from White’s side</caption>
+          <tbody id="m-evals"></tbody>
+        </table>
+        <p class="line" id="m-line"></p>
+        <p class="note" id="m-note" hidden></p>
+        <p class="links"><a id="m-link-game" href={first.href}>See the whole game</a> <a id="m-link-analysis" href={analysis(first)}>Analyse the position</a></p>
+      </div>
+      <div class="controls" id="m-controls" hidden>
+        <button type="button" id="m-reveal">Show the move</button>
+        <button type="button" id="m-next" class="primary" hidden>Next position</button>
+        <button type="button" id="m-share" class="primary" hidden>Share result</button>
+      </div>
+      <p class="score" id="m-score" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <details class="all">
+    <summary>All {moments.length} positions and answers</summary>
+    <ol>
+      {moments.map((m) => (
+        <li>
+          <p><a href={m.href}>{m.title}</a>, {m.event}. {side(m.side)} to move: <a href={analysis(m)}>open the position</a>.</p>
+          <p class="muted">Best: {m.line} ({m.evalBest}). {m.missed ? `${m.player} played ${m.playedSan} (${m.evalPlayed}).` : `${m.player} found it.`}</p>
+        </li>
+      ))}
+    </ol>
+  </details>
+
+  <nav class="pager" aria-label="Weeks">
+    {set.prev ? <a href={`/moments/${set.prev}/`}>← Week before</a> : <span></span>}
+    {set.next ? <a href={`/moments/${set.next}/`}>Week after →</a> : <span></span>}
+  </nav>
+  <script is:inline type="application/json" id="m-data" set:html={data} />
+</section>
+
+<style>
+  .week { color: var(--muted); font-size: 0.9rem; }
+  .steps { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; margin: 1rem 0; }
+  .steps[hidden] { display: none; }
+  .steps button { width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .steps button[aria-current] { border-color: var(--accent); background: var(--accent-soft); }
+  .steps button[data-result='1'] { color: var(--win); border-color: currentColor; }
+  .steps button[data-result='0'] { color: var(--loss); border-color: currentColor; }
+  .stage { display: grid; gap: 1rem 2rem; }
+  @media (min-width: 60rem) { .stage { grid-template-columns: minmax(0, 32rem) minmax(16rem, 1fr); align-items: start; } }
+  .game { margin: 0 0 0.6rem; }
+  .game span { color: var(--muted); font-size: 0.9rem; margin-left: 0.35rem; }
+  .board-wrap { width: min(100%, 32rem); }
+  .board-wrap :global(.board-diagram) { width: 100%; }
+  .board-style-row { margin-top: 0.75rem; }
+  .prompt { font-size: 1.1rem; margin-top: 0; }
+  .answer table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  .answer :global(th), .answer :global(td) { text-align: left; padding: 0.45rem 0.5rem 0.45rem 0; border-bottom: 1px solid var(--border); font-weight: 400; }
+  .answer :global(th) { color: var(--muted); font-size: 0.9rem; }
+  .answer :global(td:last-child) { text-align: right; padding-right: 0; }
+  .answer :global(tr.best td) { font-weight: 600; color: var(--win); }
+  .answer :global(tr.miss td) { color: var(--loss); }
+  .line { font-size: 0.95rem; }
+  .note { background: var(--accent-soft); border-radius: var(--radius); padding: 0.7rem 0.9rem; font-size: 0.95rem; }
+  .links { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+  .controls[hidden] { display: none; }
+  .score { min-height: 1.5em; color: var(--muted); }
+  .all { margin-top: 1.5rem; }
+  .all li { margin-bottom: 0.75rem; }
+  .all p { margin: 0.15rem 0; }
+  .muted { color: var(--muted); font-size: 0.93rem; }
+  .pager { display: flex; justify-content: space-between; margin-top: 1.5rem; }
+</style>
+
+<script>
+  import { mountMoments } from '../scripts/moments';
+  const root = document.querySelector<HTMLElement>('section.moments');
+  if (root) mountMoments(root);
+</script>

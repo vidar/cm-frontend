@@ -37,7 +37,7 @@ describe('maintenance path check', () => {
     expect(routedPath('/%E0%A4%A/')).toBe('/%E0%A4%A/'); // malformed: left as is
   });
   it('sees every spelling of a database route', () => {
-    for (const p of ['/games/', '/games', '/%67ames/1-x/', '/%2567ames/1-x/', '//players/x/', '/%70layers/', '/%65vents/x/', '/Sitemaps/index.xml', '/upload/', '/games/analysis/1.json'])
+    for (const p of ['/games/', '/games', '/%67ames/1-x/', '/%2567ames/1-x/', '//players/x/', '/%70layers/', '/%65vents/x/', '/Sitemaps/index.xml', '/moments/', '/moments/1675/', '/upload/', '/games/analysis/1.json'])
       expect(isDbRoute(`https://chessmoments.com${p}`), p).toBe(true);
     for (const p of ['/', '/puzzle/', '/openings/', '/robots.txt', '/gamesx/', '/analysis/']) expect(isDbRoute(`https://chessmoments.com${p}`), p).toBe(false);
   });

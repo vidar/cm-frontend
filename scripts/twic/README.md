@@ -24,6 +24,7 @@ python3 scripts/twic/build.py --dir /tmp/twic --out /tmp/twic.sqlite --fide /tmp
 python3 scripts/twic/remap_events.py --old /tmp/twic-live.sqlite --new /tmp/twic.sqlite
 DATABASE_URL=... python3 scripts/twic/import_pg.py --db /tmp/twic.sqlite --patch
 mv /tmp/twic.sqlite /tmp/twic-live.sqlite        # the next update's --previous
+DATABASE_URL=... STOCKFISH_TOKEN=... python3 scripts/twic/moments.py   # the week's /moments/ (see below)
 ```
 
 then purge the `games-db` cache tag (event and player pages changed) and rerun `opening_games.py` when the
@@ -65,8 +66,9 @@ local database none.
 - **`--reset`** drops `games`, `players`, `events` and `event_redirects` (uploaded tournaments included), so the database pages
   fail until the reload ends. First put the site in maintenance (`MAINTENANCE` "1" in both `vars` blocks of
   `wrangler.jsonc`; only the database routes close). A reset renumbers the games (build without `--previous`), so afterwards
-  empty the analyses and notes, which belong to the old ids
-  (`sudo -u postgres psql -d cm_games -c 'SET ROLE cm_owner' -c 'TRUNCATE game_analysis, game_annotation'`),
+  empty the analyses, notes and moments, which belong to the old ids
+  (`sudo -u postgres psql -d cm_games -c 'SET ROLE cm_owner' -c 'TRUNCATE game_analysis, game_annotation, moments'`;
+  `moments.py --issue N` makes a week's set again),
   purge the `games-db` cache tag (pages of the old ids must not come back), set `MAINTENANCE` back to "0" (the
   upload pages are database routes too), then use "Republish all approved" on `/upload/admin/`.
 - **Not during the nightly backup** (03:20 to about 03:40 UTC): a `--reset` or `--patch` waits for the dump's
@@ -76,7 +78,19 @@ local database none.
 
 Local development: run Postgres locally, load it with `import_pg.py` (or `pg_restore` a backup) and point
 `localConnectionString` in `wrangler.jsonc` at it. For the analysis, notes and upload features, also run
-`scripts/analysis.pg.sql`, `annotation.pg.sql` and `uploads.pg.sql` once.
+`scripts/analysis.pg.sql`, `annotation.pg.sql`, `uploads.pg.sql` and `moments.pg.sql` once.
+
+## Moments
+
+`moments.py` makes the week's set for `/moments/`: eight positions from the newest issue's 40 highest-rated
+over-the-board games where one move is clearly best (every other move loses at least 0.2 in winning chances, the
+site's "mistake"), half of them missed by the player where the week has enough misses. `pick_moments.py` holds the
+rules. The engine service (its API: `https://engine.chessmoments.com/llm.txt`) scans the games at depth 14 with two
+lines per position, one job per game so visitors' analyses get their turn, and checks the chosen positions at depth
+20; one that doesn't hold is replaced. Needs python-chess, `psql`, `DATABASE_URL` (as `cm_owner`) and
+`STOCKFISH_TOKEN`; writes table `moments` (`scripts/moments.pg.sql`) in one transaction, or nothing. `--dry-run`
+shows the set, `--issue N` makes an older week's, `--redo` replaces a set. Stopped halfway, just run it again: the
+engine remembers the positions it has done.
 
 ## Notes
 
